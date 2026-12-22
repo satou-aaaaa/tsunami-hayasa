@@ -49,7 +49,7 @@ const SRCOK = /^https:\/\/(www\.jma\.go\.jp\/jma\/kishou\/|www\.city\.nagoya\.jp
       if (/^d\d+$/.test(k.id)) {
         const h = Number(k.id.slice(1)), mv = G.MV[P.mover], j = judge(h, MOVE[P.mover]);
         if (!mv || j === "?") why.push("どちらとも言いにくい組");
-        else if (P.ans !== (j === "t" ? "🌊 津波のほうが速い" : j === "e" ? "＝ ほぼ同じ速さ" : `${mv.icon} ${mv.name}のほうが速い`)) why.push("答えが式とちがう");
+        else if (P.ans !== (j === "t" ? "🌊 津波のほうが速く進む" : j === "e" ? "＝ ほぼ同じ速さで進む" : `${mv.icon} ${mv.name}のほうが速い`)) why.push("答えが式とちがう");
         if (P.grp !== band(h)) why.push("2段目が式とちがう");
         if (!P.q.includes(`${h}m`) || !P.q.includes(`時速${MOVE[P.mover]}km`)) why.push("問いに水深と相手の時速が無い");
         if (k.lv === 0 && j !== "e" && Math.abs(Math.log(speed(h) / MOVE[P.mover])) < Math.log(3)) why.push("やさしいのに近い相手");
@@ -74,7 +74,7 @@ const SRCOK = /^https:\/\/(www\.jma\.go\.jp\/jma\/kishou\/|www\.city\.nagoya\.jp
   check("問題の数：全部で300通り以上・どの種類も12通り以上（好きなだけ遊んでも同じ問題が続かない。game-dev.md F6）", total >= 300 && few.length === 0, `${total}通り ${few.join(",")}`);
   check("問題：種類は33（やさしい9・ふつう13・むずかしい11）", G.KINDS.length === 33 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "9,13,11", [0, 1, 2].map((l) => G.kindsOf(l).length).join());
   check("答えは3つ（津波・相手・ほぼ同じ）が全部出る・2段目の4つが全部出る・決まりの問題は全部表にある", ["t", "m", "e"].every((c) => G.KINDS.some((k) => /^d\d+$/.test(k.id) && Array.from({ length: 300 }, (_, i) => G.make(`${k.id}|c${i}`)).some((P) => judge(k.d, MOVE[P.mover]) === c))) && ["b20", "b8", "b2", "b0"].every((g) => G.KINDS.some((k) => k.grp === g)) && Object.keys(FACT).every((id) => G.BY[id]));
-  check("核の一言：水深10mと短距離走のトップ選手の「ほぼ同じ」が、やさしいで出る・「100mを10秒」の問題がある", G.BY.d10.lv === 0 && Array.from({ length: 300 }, (_, i) => G.make(`d10|k${i}`)).some((P) => P.mover === "sprint" && P.ans === "＝ ほぼ同じ速さ") && G.BY.s100m && G.BY.d10.key.includes("約10秒"));
+  check("核の一言：水深10mと短距離走のトップ選手の「ほぼ同じ」が、やさしいで出る・「100mを10秒」の問題がある", G.BY.d10.lv === 0 && Array.from({ length: 300 }, (_, i) => G.make(`d10|k${i}`)).some((P) => P.mover === "sprint" && P.ans === "＝ ほぼ同じ速さで進む") && G.BY.s100m && G.BY.d10.key.includes("約10秒"));
   check("2段目の境目（2・8・20秒）から、出す水深はどれも1割以上はなれている", G.KINDS.filter((k) => k.d).every((k) => { const t = 100 / Math.sqrt(9.8 * k.d); return [2, 8, 20].every((b) => Math.abs(t / b - 1) >= 0.1); }));
   const longWhy = [], longLook = [], longOpt = [];
   for (const k of G.KINDS) { if ([...k.why].length > 100) longWhy.push(k.id); if ([...k.look].length > 45 || [...k.key].length > 60) longLook.push(k.id); for (let s = 0; s < 200; s++) { const P = G.make(`${k.id}|len${s}`); if ([...P.why].length > 120) longWhy.push(k.id); for (const o of [...P.opts, P.q]) if ([...o].length > 60) longOpt.push(`${k.id}:${o}`); } }
@@ -102,6 +102,20 @@ const SRCOK = /^https:\/\/(www\.jma\.go\.jp\/jma\/kishou\/|www\.city\.nagoya\.jp
   // 1問目だけでなく、いくつかの日の5問と上級3問の全部（種類と言い方・選び肢の印）を見る（種類や言い方を足すと、全部の日の問題が変わるため。shigaisen-yomi #1 の CodeRabbit）
   const snap = ["2026-11-27", "2026-11-28", "2027-01-01"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
   check("過去の日（2026-11-27・11-28・2027-01-01）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
+  // 長さで当たらない：正解だけがいちばん長い問題が、全体で4割以下・どの種類でも7割以下（shared-workflows scripts/game-fun.mjs の目安。2026-12-22 決まりの問題（fact）で 41%・4種類で 100%、速さくらべの d5 も 100%）
+  {
+    let all = 0, long = 0; const worst = [];
+    for (const k of G.KINDS) {
+      let n = 0, l = 0;
+      for (let i = 0; i < 60; i++) {
+        const P = G.make(`${k.id}|len:${i}`), at = P.opts.indexOf(P.ans);
+        if (at < 0 || P.opts.length < 3) continue;
+        n++; if (P.opts.every((o, j) => j === at || o.length < P.ans.length)) l++;
+      }
+      all += n; long += l; if (n && l / n > 0.7) worst.push(`${k.id} ${l}/${n}`);
+    }
+    check("正解だけがいちばん長い問題が、全体で4割以下・どの種類でも7割以下（長さで当たらない）", all > 0 && long / all <= 0.4 && worst.length === 0, `${long}/${all} ${worst.slice(0, 5).join(",")}`);
+  }
 }
 
 // ---- 2. ファイルの中身 ----
